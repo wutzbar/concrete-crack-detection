@@ -91,38 +91,27 @@ data/SDNET2018/
 └── W/  (CW/, UW/)
 ```
 
-## Running Training & Evaluation
+## Running the Notebooks
 
-### Local Training (CLI)
+The primary workflow runs through the four notebooks in `notebooks/` (either locally via Jupyter or in Google Colab on a Tesla T4 runtime):
 
-Once SDNET2018 is extracted under `data/SDNET2018/`, run any ordering regime directly via `scripts/train.py`. The frozen splits (`outputs/splits/`) and paired initial weights (`outputs/checkpoints/init_weights/`) are generated automatically on the first run:
+1. **`notebooks/01_dataset_exploration.ipynb`** — Scans `data/SDNET2018/`, checks class/surface counts, and writes the frozen 72/18/10 and 50/50 6-cell splits to `outputs/splits/`.
+2. **`notebooks/02_train_ordering_experiments.ipynb`** — Trains MobileNetV3-Large across the 5 official seeds (`[42, 0, 314, 3407, 180698]`). Set `REGIME` in cell 3 to any key in `REGIMES` (`"random_full"`, `"surface_wpd"`, `"surface_dpw"`, `"class_u_to_c"`, `"class_c_to_u"`, `"balanced_random"`, `"balanced_c_to_u"`, `"balanced_u_to_c"`, `"balanced_c_to_u_no_decay"`) and run all cells.
+3. **`notebooks/03_evaluation_and_figures.ipynb`** — Loads `outputs/metrics/`, inspects the cross-regime and per-surface summaries, and regenerates all paper figures.
+4. **`notebooks/04_lrp_explainability.ipynb`** — Runs canonized `zennit 1.0.0` LRP (`EpsilonGammaBox`, detached `SqueezeExcitation` gates, signed-logit starting relevance) and inspects the comparative LRP summaries.
+
+In Google Colab, clone or sync this repository to `/content/concrete-crack-detection` (or mount Google Drive), select a GPU runtime, and open any notebook in `notebooks/`.
+
+### Optional CLI Runner
+
+If you prefer running training or figure generation outside of notebooks:
 
 ```bash
-# Train the 5-seed random baseline
-python scripts/train.py --regime random_full
-
-# Train bidirectional surface-block orderings
+# Train a regime from the command line (auto-generates splits on first run)
 python scripts/train.py --regime surface_wpd
-python scripts/train.py --regime surface_dpw
-
-# Train a single seed or run all 9 regimes (45 models)
 python scripts/train.py --regime class_u_to_c --seeds 42
-python scripts/train.py --regime all
-```
 
-Available `--regime` values: `random_full`, `surface_wpd`, `surface_dpw`, `class_u_to_c`, `class_c_to_u`, `balanced_random`, `balanced_c_to_u`, `balanced_u_to_c`, `balanced_c_to_u_no_decay`.
-
-### Running in Google Colab
-
-1. Clone or sync this repository to `/content/concrete-crack-detection` (or mount Google Drive).
-2. Open `notebooks/02_train_ordering_experiments.ipynb` on a **Tesla T4** runtime.
-3. Set `REGIME` to one of the keys in `REGIMES` (e.g., `"surface_wpd"`) and run all cells.
-
-### Reproducing Figures
-
-Regenerate the paper figures from the stored `outputs/metrics/` without retraining:
-
-```bash
+# Regenerate the paper figures from outputs/metrics/
 python scripts/generate_figures.py outputs/figures_generated
 ```
 

@@ -1,0 +1,20 @@
+# Dataset and generated splits
+data/
+outputs/splits/
+outputs/checkpoints/
+*.pt
+*.pth
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Jupyter / OS
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,221 @@
+{
+  "metadata": {
+    "architecture": "MobileNetV3-Large",
+    "dataset": "SDNET2018",
+    "device": "cpu",
+    "torch_version": "2.15.0+cpu",
+    "torchvision_version": "0.29.2+cpu",
+    "zennit_version": "1.0.0",
+    "split_seed": 42,
+    "lrp_sample_seed": 42,
+    "seeds": [
+      42,
+      0,
+      314,
+      3407,
+      180698
+    ],
+    "test_split_size": 5610
+  },
+  "lrp_config": {
+    "method": "LRP (Montavon et al. 2019, MonXAI19.pdf)",
+    "library": "zennit",
+    "composite": "EpsilonGammaBox",
+    "low": -3.0,
+    "high": 3.0,
+    "canonizers": [
+      "SequentialMergeBatchNorm"
+    ],
+    "attributor": "Gradient",
+    "se_gating_detached": true,
+    "target": "fixed_class_0_cracked",
+    "explained_target": "fixed_class_0_cracked",
+    "explained_class": 0,
+    "explained_class_name": "Cracked",
+    "channel_aggregation": "sum_over_rgb_channels",
+    "heatmap_clip_percentile": 99.5
+  },
+  "selected_test_images": [
+    {
+      "sample_id": 225,
+      "rel_path": "D/CD/7006-74.jpg",
+      "category_code": "D",
+      "category_name": "Bridge Decks",
+      "class_name": "Cracked",
+      "label": 0
+    },
+    {
+      "sample_id": 11121,
+      "rel_path": "D/UD/7044-251.jpg",
+      "category_code": "D",
+      "category_name": "Bridge Decks",
+      "class_name": "Uncracked",
+      "label": 1
+    },
+    {
+      "sample_id": 15291,
+      "rel_path": "P/CP/072-157.jpg",
+      "category_code": "P",
+      "category_name": "Pavements",
+      "class_name": "Cracked",
+      "label": 0
+    },
+    {
+      "sample_id": 25572,
+      "rel_path": "P/UP/045-178.jpg",
+      "category_code": "P",
+      "category_name": "Pavements",
+      "class_name": "Uncracked",
+      "label": 1
+    },
+    {
+      "sample_id": 39624,
+      "rel_path": "W/CW/7089-159.jpg",
+      "category_code": "W",
+      "category_name": "Walls",
+      "class_name": "Cracked",
+      "label": 0
+    },
+    {
+      "sample_id": 54214,
+      "rel_path": "W/UW/7132-44.jpg",
+      "category_code": "W",
+      "category_name": "Walls",
+      "class_name": "Uncracked",
+      "label": 1
+    }
+  ],
+  "aggregate_accuracy": {
+    "total_evaluations": 30,
+    "total_correct": 20,
+    "overall_accuracy_pct": 66.67,
+    "per_seed": {
+      "42": {
+        "correct": 4,
+        "total": 6,
+        "accuracy_pct": 66.67
+      },
+      "0": {
+        "correct": 4,
+        "total": 6,
+        "accuracy_pct": 66.67
+      },
+      "314": {
+        "correct": 4,
+        "total": 6,
+        "accuracy_pct": 66.67
+      },
+      "3407": {
+        "correct": 4,
+        "total": 6,
+        "accuracy_pct": 66.67
+      },
+      "180698": {
+        "correct": 4,
+        "total": 6,
+        "accuracy_pct": 66.67
+      }
+    }
+  },
+  "cross_seed_similarity_summary": {
+    "num_seed_pairs_per_image": 10,
+    "overall_mean_cosine_similarity": 0.1750561637016527,
+    "overall_min_cosine_similarity": -0.5745666693174205,
+    "overall_max_cosine_similarity": 0.8814712905390581,
+    "cracked_mean_cosine_similarity": 0.27625316440002495,
+    "uncracked_mean_cosine_similarity": 0.07385916300328045,
+    "per_image": [
+      {
+        "category_code": "D",
+        "category_name": "Bridge Decks",
+        "class_name": "Cracked",
+        "rel_path": "D/CD/7006-74.jpg",
+        "sample_id": 225,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": 0.7661481429243772,
+        "std_cosine_similarity": 0.09409796319479972,
+        "min_cosine_similarity": 0.5267856181125375,
+        "max_cosine_similarity": 0.8814712905390581,
+        "seeds_correct_count": 5,
+        "all_seeds_correct": true
+      },
+      {
+        "category_code": "D",
+        "category_name": "Bridge Decks",
+        "class_name": "Uncracked",
+        "rel_path": "D/UD/7044-251.jpg",
+        "sample_id": 11121,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": 0.0036363816516325254,
+        "std_cosine_similarity": 0.4085952963104941,
+        "min_cosine_similarity": -0.3614072707909661,
+        "max_cosine_similarity": 0.6161786145940635,
+        "seeds_correct_count": 5,
+        "all_seeds_correct": true
+      },
+      {
+        "category_code": "P",
+        "category_name": "Pavements",
+        "class_name": "Cracked",
+        "rel_path": "P/CP/072-157.jpg",
+        "sample_id": 15291,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": 0.004359812185936995,
+        "std_cosine_similarity": 0.5155470904532188,
+        "min_cosine_similarity": -0.5204684028488689,
+        "max_cosine_similarity": 0.7703243430483329,
+        "seeds_correct_count": 0,
+        "all_seeds_correct": false
+      },
+      {
+        "category_code": "P",
+        "category_name": "Pavements",
+        "class_name": "Uncracked",
+        "rel_path": "P/UP/045-178.jpg",
+        "sample_id": 25572,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": 0.29742660438684526,
+        "std_cosine_similarity": 0.42247511179962616,
+        "min_cosine_similarity": -0.38982608018999215,
+        "max_cosine_similarity": 0.7082396805852195,
+        "seeds_correct_count": 5,
+        "all_seeds_correct": true
+      },
+      {
+        "category_code": "W",
+        "category_name": "Walls",
+        "class_name": "Cracked",
+        "rel_path": "W/CW/7089-159.jpg",
+        "sample_id": 39624,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": 0.0582515380897608,
+        "std_cosine_similarity": 0.3587294855965082,
+        "min_cosine_similarity": -0.47264091739066566,
+        "max_cosine_similarity": 0.6244912836450497,
+        "seeds_correct_count": 0,
+        "all_seeds_correct": false
+      },
+      {
+        "category_code": "W",
+        "category_name": "Walls",
+        "class_name": "Uncracked",
+        "rel_path": "W/UW/7132-44.jpg",
+        "sample_id": 54214,
+        "num_seed_pairs": 10,
+        "mean_cosine_similarity": -0.07948549702863646,
+        "std_cosine_similarity": 0.35569255537121214,
+        "min_cosine_similarity": -0.5745666693174205,
+        "max_cosine_similarity": 0.5923211801970348,
+        "seeds_correct_count": 5,
+        "all_seeds_correct": true
+      }
+    ]
+  },
+  "artifacts": {
+    "individual_pdf_count": 30,
+    "comparison_pdf_count": 6,
+    "per_image_metrics_csv": "outputs/metrics/lrp/lrp_per_image_metrics.csv",
+    "cross_seed_similarity_csv": "outputs/metrics/lrp/lrp_cross_seed_similarity.csv",
+    "summary_json": "outputs/metrics/lrp/lrp_summary.json"
+  }
+}

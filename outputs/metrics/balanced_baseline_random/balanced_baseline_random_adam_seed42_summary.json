@@ -1,0 +1,102 @@
+{
+  "experiment": "sdnet2018_balanced_baseline_random_adam_seed42",
+  "dataset": "SDNET2018",
+  "splits": {
+    "train": 8868,
+    "val": 10097,
+    "test": 5610,
+    "total": 24575,
+    "stratified": true,
+    "train_balanced_six_cell": true
+  },
+  "environment": {
+    "device": "Tesla T4 (14912 MiB)",
+    "torch_version": "2.14.1+cu130",
+    "torchvision_version": "0.29.1+cu130",
+    "sklearn_version": "1.6.1"
+  },
+  "config": {
+    "run_mode": "colab_full",
+    "model": "mobilenet_v3_large",
+    "weights": null,
+    "init_weights_source": "/content/outputs/checkpoints/balanced_baseline_random/init_weights_seed42.pt",
+    "num_classes": 2,
+    "optimizer": "ADAM",
+    "lr": 0.001,
+    "betas": [
+      0.851436,
+      0.999689
+    ],
+    "amsgrad": true,
+    "weight_decay": 0.0,
+    "scheduler": "ReduceLROnPlateau(mode=min, patience=1, factor=0.5, min_lr=1e-6)",
+    "batch_size": 256,
+    "max_epochs": 50,
+    "use_augmentation": true,
+    "seeds": {
+      "split_seed": 42,
+      "init_seed": 42,
+      "order_seed": 42,
+      "aug_seed": 42
+    },
+    "order_strategy": "balanced_six_cell_random_per_epoch_shuffle_seed_42",
+    "reshuffle_each_epoch": true
+  },
+  "determinism_verification": {
+    "sanity_seed": 42,
+    "order_independent_augmentation_max_abs_diff": 0.0,
+    "sanity_max_train_loss_diff": 0.0,
+    "sanity_max_val_loss_diff": 0.0,
+    "sanity_max_model_weight_diff": 0.0,
+    "sanity_test_metrics_identical": true
+  },
+  "best_checkpoint": {
+    "epoch": 21,
+    "val_log_loss": 0.268045,
+    "val_accuracy_pct": 91.2944,
+    "val_weighted_f1_pct": 91.2334,
+    "val_macro_f1_pct": 82.8081,
+    "val_roc_auc": 0.912511
+  },
+  "test_metrics": {
+    "accuracy_pct": 90.9982,
+    "test_log_loss": 0.269688,
+    "roc_auc": 0.905996,
+    "weighted_precision_pct": 90.8532,
+    "weighted_recall_pct": 90.9982,
+    "weighted_f1_pct": 90.92,
+    "macro_precision_pct": 82.7503,
+    "macro_recall_pct": 81.631,
+    "macro_f1_pct": 82.1746,
+    "per_class": {
+      "cracked_0": {
+        "support": 849,
+        "precision_pct": 71.1302,
+        "recall_pct": 68.1979,
+        "f1_pct": 69.6332
+      },
+      "uncracked_1": {
+        "support": 4761,
+        "precision_pct": 94.3703,
+        "recall_pct": 95.0641,
+        "f1_pct": 94.7159
+      }
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "Cracked (0)",
+      "Uncracked (1)"
+    ],
+    "matrix": [
+      [
+        579,
+        270
+      ],
+      [
+        235,
+        4526
+      ]
+    ]
+  }
+}

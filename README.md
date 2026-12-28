@@ -54,10 +54,10 @@ concrete-crack-detection/
 │   ├── 03_evaluation_and_figures.ipynb
 │   └── 04_lrp_explainability.ipynb
 ├── scripts/
+│   ├── train.py            # CLI runner for all 9 ordering regimes and 5 seeds
 │   └── generate_figures.py # Regenerates all paper figures from outputs/metrics/
 ├── outputs/metrics/        # Stored CSV/JSON results for all 45 models and LRP analyses
 ├── docs/assets/            # Rendered PNG figures for documentation
-├── tests/                  # Unit tests for splits, samplers, SE-gate parity, and metrics
 └── requirements.txt
 ```
 
@@ -91,21 +91,36 @@ data/SDNET2018/
 └── W/  (CW/, UW/)
 ```
 
+## Running Training & Evaluation
+
+### Local Training (CLI)
+
+Once SDNET2018 is extracted under `data/SDNET2018/`, run any ordering regime directly via `scripts/train.py`. The frozen splits (`outputs/splits/`) and paired initial weights (`outputs/checkpoints/init_weights/`) are generated automatically on the first run:
+
+```bash
+# Train the 5-seed random baseline
+python scripts/train.py --regime random_full
+
+# Train bidirectional surface-block orderings
+python scripts/train.py --regime surface_wpd
+python scripts/train.py --regime surface_dpw
+
+# Train a single seed or run all 9 regimes (45 models)
+python scripts/train.py --regime class_u_to_c --seeds 42
+python scripts/train.py --regime all
+```
+
+Available `--regime` values: `random_full`, `surface_wpd`, `surface_dpw`, `class_u_to_c`, `class_c_to_u`, `balanced_random`, `balanced_c_to_u`, `balanced_u_to_c`, `balanced_c_to_u_no_decay`.
+
 ### Running in Google Colab
 
 1. Clone or sync this repository to `/content/concrete-crack-detection` (or mount Google Drive).
-2. Open any notebook in `notebooks/` (e.g., `02_train_ordering_experiments.ipynb`) on a **Tesla T4** runtime.
-3. In `02_train_ordering_experiments.ipynb`, set `REGIME` to any key in `REGIMES` (such as `"random_full"`, `"surface_wpd"`, `"surface_dpw"`, `"class_u_to_c"`, or `"balanced_c_to_u_no_decay"`) and run all cells.
+2. Open `notebooks/02_train_ordering_experiments.ipynb` on a **Tesla T4** runtime.
+3. Set `REGIME` to one of the keys in `REGIMES` (e.g., `"surface_wpd"`) and run all cells.
 
-## Reproducing Figures and Tests
+### Reproducing Figures
 
-Run the unit tests directly without downloading SDNET2018:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-Regenerate the metric-based paper figures from `outputs/metrics/`:
+Regenerate the paper figures from the stored `outputs/metrics/` without retraining:
 
 ```bash
 python scripts/generate_figures.py outputs/figures_generated

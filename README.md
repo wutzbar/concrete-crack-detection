@@ -1,6 +1,6 @@
-# Within-Epoch Training Data Ordering in Concrete Crack Detection
+# The Impact of Within-Epoch Batch Ordering on Classification and Attribution in Concrete Crack Detection
 
-Code, Colab notebooks, verified metrics, and figure scripts for the paper **Within-Epoch Training Data Ordering in Concrete Crack Detection** (Steffen Gärtner, Hochschule RheinMain).
+Code, Colab notebooks, verified metrics, and figure scripts for the paper **The Impact of Within-Epoch Batch Ordering on Classification and Attribution in Concrete Crack Detection** (Steffen Gärtner, Hochschule RheinMain).
 
 ## Overview
 
@@ -124,7 +124,7 @@ The baseline architecture, augmentation pipeline, and optimizer configuration fo
 ```bibtex
 @inproceedings{gaertner2026ordering,
   author    = {G{\"a}rtner, Steffen},
-  title     = {Within-Epoch Training Data Ordering in Concrete Crack Detection},
+  title     = {The Impact of Within-Epoch Batch Ordering on Classification and Attribution in Concrete Crack Detection},
   year      = {2026},
   note      = {Hochschule RheinMain}
 }

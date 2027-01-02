@@ -1,11 +1,11 @@
-﻿import csv
+import csv
 import json
 import os
 import sys
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, TwoSlopeNorm
 from matplotlib.cm import ScalarMappable
 import pypdf
 
@@ -22,10 +22,16 @@ with open(
     ALL_ROWS = {r["experiment_id"]: r for r in csv.DictReader(f)}
 
 with open(
-    os.path.join(REPO_ROOT, "outputs", "metrics", "surface_eval", "surface_eval_summary.csv"),
+    os.path.join(REPO_ROOT, "outputs", "metrics", "surface_eval", "surface_eval_summary.json"),
     encoding="utf-8",
 ) as f:
-    SURF_ROWS = {(r["group"], r["scope"]): r for r in csv.DictReader(f)}
+    SURF_JSON = json.load(f)
+
+with open(
+    os.path.join(REPO_ROOT, "outputs", "metrics", "surface_eval", "surface_eval_per_seed.csv"),
+    encoding="utf-8",
+) as f:
+    SURF_PER_SEED = list(csv.DictReader(f))
 
 with open(
     os.path.join(REPO_ROOT, "outputs", "metrics", "comparative_lrp", "comparative_lrp_summary.json"),
@@ -74,68 +80,163 @@ plt.rcParams.update({
     "grid.linestyle": "--",
     "grid.linewidth": 0.6,
     "axes.axisbelow": True,
+    "mathtext.default": "regular",
 })
 
-C_RAND = "#0072B2"
-C_SURF = "#009E73"
-C_BALR = "#56B4E9"
-C_CLS1 = "#D55E00"
-C_CLS2 = "#E69F00"
-C_BAL1 = "#CC79A7"
-C_BAL2 = "#882255"
-C_UNCR = "#64748B"
+# Canonical 9-run color palette (Okabe-Ito-inspired, distinct & high-contrast on white)
+RUN_COLORS = {
+    "03_baseline_random": "#0072B2",                  # 1. blue
+    "11_balanced_random": "#2E9FDF",                  # 2. sky blue
+    "14_order_deck_pavement_wall": "#117733",         # 3. dark green
+    "06_order_wall_pavement_deck": "#009E73",         # 4. teal
+    "05_order_uncracked_first": "#D55E00",            # 5. vermilion
+    "08_order_cracked_first": "#D48806",              # 6. amber
+    "10_balanced_uncracked_first": "#882255",         # 7. burgundy
+    "09_balanced_cracked_first": "#C25B93",           # 8. rose
+    "15_balanced_cracked_first_no_decay": "#6A3D9A",  # 9. purple
+}
+
+# Exact canonical order of all 9 runs
+CANONICAL_RUNS = [
+    ("03_baseline_random", r"Random (Full)"),
+    ("11_balanced_random", r"Balanced Random"),
+    ("14_order_deck_pavement_wall", r"Surface D $\rightarrow$ P $\rightarrow$ W"),
+    ("06_order_wall_pavement_deck", r"Surface W $\rightarrow$ P $\rightarrow$ D"),
+    ("05_order_uncracked_first", r"Class U $\rightarrow$ C"),
+    ("08_order_cracked_first", r"Class C $\rightarrow$ U"),
+    ("10_balanced_uncracked_first", r"Balanced U $\rightarrow$ C"),
+    ("09_balanced_cracked_first", r"Balanced C $\rightarrow$ U"),
+    ("15_balanced_cracked_first_no_decay", r"Balanced C $\rightarrow$ U (Const. LR)"),
+]
+
+# Semantic block colors for Figure 2 (within-epoch composition)
+BLK_W = "#475569"      # slate (Walls)
+BLK_P = "#0F766E"      # deep teal (Pavements)
+BLK_D = "#92400E"      # warm brown (Bridge Decks)
+BLK_UNCR = "#64748B"   # cool gray (Uncracked block)
+BLK_CR = "#B91C1C"     # crimson (Cracked block)
 
 
 def save_fig(fig, stem):
     fig.savefig(os.path.join(OUT_DIR, f"{stem}.pdf"), format="pdf", bbox_inches="tight")
-    fig.savefig(os.path.join(OUT_DIR, f"{stem}.png"), format="png", dpi=160, bbox_inches="tight")
+    fig.savefig(os.path.join(OUT_DIR, f"{stem}.png"), format="png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-def build_order_overview():
-    fig, ax = plt.subplots(figsize=(7.4, 3.5))
-    ax.grid(False)
-    curricula = [
-        ("Random (Full, 158 b)", [(0, 1.0, C_RAND, "Mixed Cracked/Uncracked & W/P/D")]),
-        (
-            "Surface W->P->D (Full)",
-            [
-                (0, 13059 / 40385, C_RAND, "W"),
-                (13059 / 40385, 17520 / 40385, C_SURF, "P"),
-                ((13059 + 17520) / 40385, 9806 / 40385, C_BAL1, "D"),
-            ],
-        ),
-        (
-            "Surface D->P->W (Full)",
-            [
-                (0, 9806 / 40385, C_BAL1, "D"),
-                (9806 / 40385, 17520 / 40385, C_SURF, "P"),
-                ((9806 + 17520) / 40385, 13059 / 40385, C_RAND, "W"),
-            ],
-        ),
-        (
-            "Class U->C (Full)",
-            [(0, 34277 / 40385, C_UNCR, "Uncracked (34,277)"), (34277 / 40385, 6108 / 40385, C_CLS1, "C")],
-        ),
-        (
-            "Class C->U (Full)",
-            [(0, 6108 / 40385, C_CLS1, "C"), (6108 / 40385, 34277 / 40385, C_UNCR, "Uncracked (34,277)")],
-        ),
-        ("Balanced Random (35 b)", [(0, 1.0, C_BALR, "50/50 Mixed Cracked/Uncracked & W/P/D")]),
-        ("Balanced C->U (50/50)", [(0, 0.5, C_CLS1, "Cracked (4,434)"), (0.5, 0.5, C_UNCR, "Uncracked (4,434)")]),
-        ("Bal. C->U No Decay", [(0, 0.5, C_CLS1, "Cracked (const. lr)"), (0.5, 0.5, C_UNCR, "Uncracked (const. lr)")]),
-        ("Balanced U->C (50/50)", [(0, 0.5, C_UNCR, "Uncracked (4,434)"), (0.5, 0.5, C_CLS1, "Cracked (4,434)")]),
+def build_sdnet_sample_strip():
+    """Figure 1: Single-column 2x3 sample strip of SDNET2018 patches."""
+    sample_dir = os.path.join(REPO_ROOT, "outputs", "figures", "samples")
+    grid = [
+        [
+            ("walls_cracked_outlined.pdf", "Walls (C)"),
+            ("pavements_cracked_outlined.pdf", "Pavements (C)"),
+            ("bridge_decks_cracked_outlined.pdf", "Decks (C)"),
+        ],
+        [
+            ("walls_uncracked.pdf", "Walls (U)"),
+            ("pavements_uncracked.pdf", "Pavements (U)"),
+            ("bridge_decks_uncracked.pdf", "Decks (U)"),
+        ],
     ]
+    fig, axes = plt.subplots(2, 3, figsize=(3.55, 2.35))
+    for r_idx, row in enumerate(grid):
+        for c_idx, (fname, title) in enumerate(row):
+            reader = pypdf.PdfReader(os.path.join(sample_dir, fname))
+            img = reader.pages[0].images[0].image
+            ax = axes[r_idx, c_idx]
+            ax.imshow(img)
+            ax.set_title(title, fontsize=7.6, fontweight="bold", pad=2.5)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_edgecolor("#CBD5E1")
+                sp.set_linewidth(0.6)
+    plt.tight_layout(h_pad=0.35, w_pad=0.30)
+    save_fig(fig, "sdnet2018_samples_strip")
+
+
+def build_order_overview():
+    """Figure 2: Within-epoch batch ordering overview in exact canonical order."""
+    fig, ax = plt.subplots(figsize=(7.6, 3.65))
+    ax.grid(False)
+
+    curricula = [
+        (
+            "03_baseline_random",
+            r"Random (Full)",
+            "Full (158 b)",
+            [(0, 1.0, RUN_COLORS["03_baseline_random"], "Mixed Cracked/Uncracked & W/P/D")],
+        ),
+        (
+            "11_balanced_random",
+            r"Balanced Random",
+            "50/50 (35 b)",
+            [(0, 1.0, RUN_COLORS["11_balanced_random"], "50/50 Mixed Cracked/Uncracked & W/P/D")],
+        ),
+        (
+            "14_order_deck_pavement_wall",
+            r"Surface D $\rightarrow$ P $\rightarrow$ W",
+            "Full (158 b)",
+            [
+                (0, 9806 / 40385, BLK_D, "D"),
+                (9806 / 40385, 17520 / 40385, BLK_P, "P"),
+                ((9806 + 17520) / 40385, 13059 / 40385, BLK_W, "W"),
+            ],
+        ),
+        (
+            "06_order_wall_pavement_deck",
+            r"Surface W $\rightarrow$ P $\rightarrow$ D",
+            "Full (158 b)",
+            [
+                (0, 13059 / 40385, BLK_W, "W"),
+                (13059 / 40385, 17520 / 40385, BLK_P, "P"),
+                ((13059 + 17520) / 40385, 9806 / 40385, BLK_D, "D"),
+            ],
+        ),
+        (
+            "05_order_uncracked_first",
+            r"Class U $\rightarrow$ C",
+            "Full (158 b)",
+            [(0, 34277 / 40385, BLK_UNCR, "Uncracked (34,277)"), (34277 / 40385, 6108 / 40385, BLK_CR, "C")],
+        ),
+        (
+            "08_order_cracked_first",
+            r"Class C $\rightarrow$ U",
+            "Full (158 b)",
+            [(0, 6108 / 40385, BLK_CR, "C"), (6108 / 40385, 34277 / 40385, BLK_UNCR, "Uncracked (34,277)")],
+        ),
+        (
+            "10_balanced_uncracked_first",
+            r"Balanced U $\rightarrow$ C",
+            "50/50 (35 b)",
+            [(0, 0.5, BLK_UNCR, "Uncracked (4,434)"), (0.5, 0.5, BLK_CR, "Cracked (4,434)")],
+        ),
+        (
+            "09_balanced_cracked_first",
+            r"Balanced C $\rightarrow$ U",
+            "50/50 (35 b)",
+            [(0, 0.5, BLK_CR, "Cracked (4,434)"), (0.5, 0.5, BLK_UNCR, "Uncracked (4,434)")],
+        ),
+        (
+            "15_balanced_cracked_first_no_decay",
+            r"Balanced C $\rightarrow$ U (Const. LR)",
+            "50/50 (35 b)",
+            [(0, 0.5, BLK_CR, "Cracked (const. LR)"), (0.5, 0.5, BLK_UNCR, "Uncracked (const. LR)")],
+        ),
+    ]
+
     y_pos = np.arange(len(curricula))[::-1]
-    for y, (_, segs) in zip(y_pos, curricula):
+    for y, (eid, _lbl, regime_tag, segs) in zip(y_pos, curricula):
+        # Small canonical run-color indicator bar at the left edge
+        ax.barh(y, 0.026, left=-0.036, height=0.64, color=RUN_COLORS[eid], edgecolor="none", clip_on=False)
         for start, width, color, text in segs:
             ax.barh(y, width, left=start, height=0.64, color=color, edgecolor="white", linewidth=1.0)
-            ax.text(start + width / 2, y, text, va="center", ha="center", color="white", fontsize=7.5, fontweight="bold")
-    ax.axhline(3.5, color="#94A3B8", linestyle="--", linewidth=0.9)
-    ax.text(1.015, 6.0, "Full Imbalanced\n(N = 40,385)", va="center", ha="left", fontsize=7.8, color="#334155", fontweight="bold")
-    ax.text(1.015, 1.5, "50/50 6-Cell\n(N = 8,868)", va="center", ha="left", fontsize=7.8, color="#334155", fontweight="bold")
+            ax.text(start + width / 2, y, text, va="center", ha="center", color="white", fontsize=7.4, fontweight="bold")
+        ax.text(1.015, y, regime_tag, va="center", ha="left", fontsize=7.3, color="#334155")
+
     ax.set_yticks(y_pos)
-    ax.set_yticklabels([c[0] for c in curricula], fontsize=8.0)
+    ax.set_yticklabels([c[1] for c in curricula], fontsize=8.0)
+    ax.tick_params(axis="y", pad=12)
     ax.set_xlim(0, 1.0)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.set_xticklabels(["0%", "25%", "50%", "75%", "100%"])
@@ -143,32 +244,26 @@ def build_order_overview():
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     handles = [
-        mpatches.Patch(color=C_RAND, label="Random (Full) / Walls"),
-        mpatches.Patch(color=C_SURF, label="Pavements (P)"),
-        mpatches.Patch(color=C_BAL1, label="Bridge Decks (D)"),
-        mpatches.Patch(color=C_UNCR, label="Uncracked Block"),
-        mpatches.Patch(color=C_CLS1, label="Cracked Block"),
-        mpatches.Patch(color=C_BALR, label="Balanced Random"),
+        mpatches.Patch(color=RUN_COLORS["03_baseline_random"], label="Random (Full)"),
+        mpatches.Patch(color=RUN_COLORS["11_balanced_random"], label="Balanced Random"),
+        mpatches.Patch(color=BLK_W, label="Walls (W)"),
+        mpatches.Patch(color=BLK_P, label="Pavements (P)"),
+        mpatches.Patch(color=BLK_D, label="Bridge Decks (D)"),
+        mpatches.Patch(color=BLK_UNCR, label="Uncracked Block (U)"),
+        mpatches.Patch(color=BLK_CR, label="Cracked Block (C)"),
     ]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.15), ncol=3, frameon=False, fontsize=7.4)
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.48, 1.16), ncol=4, frameon=False, fontsize=7.3)
     plt.tight_layout()
     save_fig(fig, "within_epoch_order_overview")
 
 
 def build_metric_comparison():
-    order_ids = [
-        ("03_baseline_random", "Random (Full)", C_RAND),
-        ("14_order_deck_pavement_wall", "Surface D->P->W", "#117733"),
-        ("06_order_wall_pavement_deck", "Surface W->P->D", C_SURF),
-        ("11_balanced_random", "Bal. Random", C_BALR),
-        ("05_order_uncracked_first", "Class U->C", C_CLS1),
-        ("08_order_cracked_first", "Class C->U", C_CLS2),
-        ("09_balanced_cracked_first", "Bal. C->U", C_BAL1),
-        ("15_balanced_cracked_first_no_decay", "Bal. C->U (const. lr)", "#AA4499"),
-        ("10_balanced_uncracked_first", "Bal. U->C", C_BAL2),
-    ]
-    x = np.arange(len(order_ids))
-    fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.4))
+    """Figure 3: 5-seed test metrics across all 9 runs in canonical order & colors."""
+    x = np.arange(len(CANONICAL_RUNS))
+    colors = [RUN_COLORS[eid] for eid, _ in CANONICAL_RUNS]
+    labels = [lbl for _, lbl in CANONICAL_RUNS]
+
+    fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.55))
     for ax, (col, title, ylim, is_auc) in zip(
         axes,
         [
@@ -177,17 +272,25 @@ def build_metric_comparison():
             ("roc_auc", "ROC-AUC", (0.35, 1.06), True),
         ],
     ):
-        means = [float(ALL_ROWS[eid][col + "_mean"]) for eid, _, _ in order_ids]
-        stds = [float(ALL_ROWS[eid][col + "_std"]) for eid, _, _ in order_ids]
-        ax.bar(x, means, yerr=stds, capsize=2.5, color=[c[2] for c in order_ids], edgecolor="#1E293B", linewidth=0.5, width=0.66)
+        means = [float(ALL_ROWS[eid][col + "_mean"]) for eid, _ in CANONICAL_RUNS]
+        stds = [float(ALL_ROWS[eid][col + "_std"]) for eid, _ in CANONICAL_RUNS]
+        ax.bar(x, means, yerr=stds, capsize=2.5, color=colors, edgecolor="#1E293B", linewidth=0.5, width=0.66)
         if is_auc:
             ax.axhline(0.5, color="#64748B", linestyle=":", linewidth=1.0)
         for xi, m, s in zip(x, means, stds):
             txt = f"{m:.2f}" if is_auc else f"{m:.1f}"
-            ax.text(xi, min(ylim[1] - 0.04 * (ylim[1] - ylim[0]), m + s + 0.025 * (ylim[1] - ylim[0])), txt, ha="center", va="bottom", fontsize=6.4, fontweight="bold")
+            ax.text(
+                xi,
+                min(ylim[1] - 0.04 * (ylim[1] - ylim[0]), m + s + 0.025 * (ylim[1] - ylim[0])),
+                txt,
+                ha="center",
+                va="bottom",
+                fontsize=6.4,
+                fontweight="bold",
+            )
         ax.set_title(title, fontsize=9.0, fontweight="bold", pad=6)
         ax.set_xticks(x)
-        ax.set_xticklabels([c[1] for c in order_ids], fontsize=7.0, rotation=36, ha="right")
+        ax.set_xticklabels(labels, fontsize=6.9, rotation=38, ha="right")
         ax.set_ylim(*ylim)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -195,132 +298,209 @@ def build_metric_comparison():
     save_fig(fig, "metric_comparison")
 
 
-def build_balanced_ablation():
-    bal_ids = [
-        ("11_balanced_random", "Bal. Random\n(Control)", C_BALR),
-        ("09_balanced_cracked_first", "Bal. Class\n(C -> U)", C_BAL1),
-        ("10_balanced_uncracked_first", "Bal. Class\n(U -> C)", C_BAL2),
+def build_training_trajectories():
+    """Figure 4: Validation log-loss & LR schedule in exact canonical order & colors."""
+    regimes = [
+        ("03_baseline_random", "multiseed", "baseline_adam_seed", r"Random (Full)", "-"),
+        ("11_balanced_random", "balanced_baseline_random", "balanced_baseline_random_adam_seed", r"Balanced Random", (0, (4, 1.5))),
+        ("14_order_deck_pavement_wall", "order_deck_pavement_wall", "order_deck_pavement_wall_adam_seed", r"Surface D $\rightarrow$ P $\rightarrow$ W", "-."),
+        ("06_order_wall_pavement_deck", "order_wall_pavement_deck", "order_wall_pavement_deck_adam_seed", r"Surface W $\rightarrow$ P $\rightarrow$ D", "--"),
+        ("05_order_uncracked_first", "order_uncracked_first", "order_uncracked_first_adam_seed", r"Class U $\rightarrow$ C", ":"),
+        ("09_balanced_cracked_first", "balanced_order_cracked_first", "balanced_order_cracked_first_adam_seed", r"Balanced C $\rightarrow$ U", (0, (3, 1, 1, 1))),
+        ("15_balanced_cracked_first_no_decay", "balanced_order_cracked_first_no_decay", "balanced_order_cracked_first_no_decay_adam_seed", r"Balanced C $\rightarrow$ U (Const. LR)", (0, (5, 1))),
     ]
-    bx = np.arange(len(bal_ids))
-    fig, axes = plt.subplots(1, 3, figsize=(8.2, 2.7))
-    for ax, (col, title, ylim, is_auc) in zip(
-        axes,
-        [
-            ("weighted_f1_pct", "Weighted F1 (%)", (0, 108), False),
-            ("cracked_f1_pct", "Cracked F1 (%)", (0, 88), False),
-            ("roc_auc", "ROC-AUC", (0.35, 1.04), True),
-        ],
-    ):
-        means = [float(ALL_ROWS[eid][col + "_mean"]) for eid, _, _ in bal_ids]
-        stds = [float(ALL_ROWS[eid][col + "_std"]) for eid, _, _ in bal_ids]
-        ax.bar(bx, means, yerr=stds, capsize=4, color=[c[2] for c in bal_ids], edgecolor="#1E293B", linewidth=0.6, width=0.54)
-        if is_auc:
-            ax.axhline(0.5, color="#64748B", linestyle=":", linewidth=1.0)
-        for xi, m, s in zip(bx, means, stds):
-            txt = f"{m:.3f}" if is_auc else f"{m:.1f}%"
-            ax.text(xi, min(ylim[1] - 0.05 * (ylim[1] - ylim[0]), m + s + 0.03 * (ylim[1] - ylim[0])), txt, ha="center", va="bottom", fontsize=7.5, fontweight="bold")
-        ax.set_title(title, fontsize=9.0, fontweight="bold")
-        ax.set_xticks(bx)
-        ax.set_xticklabels([c[1] for c in bal_ids], fontsize=8.0)
-        ax.set_ylim(*ylim)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
+    seeds = [42, 0, 314, 3407, 180698]
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.15))
+    for eid, folder, prefix, label, ls in regimes:
+        color = RUN_COLORS[eid]
+        losses, lrs = [], []
+        for s in seeds:
+            path = os.path.join(REPO_ROOT, "outputs", "metrics", folder, f"{prefix}{s}_history.csv")
+            with open(path, encoding="utf-8") as fh:
+                rows = list(csv.DictReader(fh))
+            losses.append([float(r["val_log_loss"]) for r in rows])
+            lrs.append([float(r["lr"]) for r in rows])
+        loss_arr = np.array(losses)
+        lr_arr = np.array(lrs)
+        ep = np.arange(1, loss_arr.shape[1] + 1)
+        m_loss, s_loss = loss_arr.mean(axis=0), loss_arr.std(axis=0, ddof=1)
+        axes[0].plot(ep, m_loss, label=label, color=color, linestyle=ls, linewidth=1.65)
+        axes[0].fill_between(ep, m_loss - s_loss, m_loss + s_loss, color=color, alpha=0.12)
+        axes[1].plot(ep, lr_arr.mean(axis=0), label=label, color=color, linestyle=ls, linewidth=1.65)
+
+    axes[0].set_xlabel("Epoch", fontsize=8.4)
+    axes[0].set_ylabel("Validation Log-Loss", fontsize=8.4)
+    axes[0].set_title(r"Validation Log-Loss (5-Seed Mean $\pm$ Std)", fontsize=8.8, fontweight="bold")
+    axes[0].set_xlim(1, 50)
+    axes[0].set_ylim(0.12, 0.72)
+    axes[0].grid(True, linestyle="--", alpha=0.25)
+    axes[0].spines["top"].set_visible(False)
+    axes[0].spines["right"].set_visible(False)
+
+    axes[1].set_xlabel("Epoch", fontsize=8.4)
+    axes[1].set_ylabel("Learning Rate (log scale)", fontsize=8.4)
+    axes[1].set_title("Learning-Rate Schedule Decay", fontsize=8.8, fontweight="bold")
+    axes[1].set_yscale("log")
+    axes[1].set_xlim(1, 50)
+    axes[1].grid(True, linestyle="--", alpha=0.25)
+    axes[1].spines["top"].set_visible(False)
+    axes[1].spines["right"].set_visible(False)
+    axes[1].legend(loc="lower left", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.0)
+
     plt.tight_layout()
-    save_fig(fig, "balanced_ablation")
+    save_fig(fig, "training_trajectories")
 
 
-def build_surface_delta():
-    scopes = [
-        ("W", "Walls (W)"),
-        ("P", "Pavements (P)"),
-        ("D", "Bridge Decks (D)"),
-        ("Overall", "Overall"),
+def _compute_surface_f1_matrices():
+    """Compute exact 5-seed mean F1 (%) and delta vs Random (Full) for D->P->W and W->P->D."""
+    base_per_seed = {}
+    for r in SURF_PER_SEED:
+        if r["experiment"] == "baseline_random":
+            base_per_seed[(int(r["seed"]), r["scope"])] = (
+                float(r["cracked_f1_pct"]),
+                float(r["uncracked_f1_pct"]),
+            )
+
+    scopes = ["W", "P", "D", "Overall"]
+
+    # W -> P -> D from surface_eval_summary.json
+    wpd_vals = np.zeros((4, 2))
+    wpd_deltas = np.zeros((4, 2))
+    for i, sc in enumerate(scopes):
+        m = SURF_JSON["aggregated_mean_std"]["order_wall_pavement_deck"][sc]["metrics"]
+        d = SURF_JSON["aggregated_mean_std"]["delta_06_minus_baseline"][sc]["metrics"]
+        wpd_vals[i, 0] = m["cracked_f1_pct"]["mean"]
+        wpd_vals[i, 1] = m["uncracked_f1_pct"]["mean"]
+        wpd_deltas[i, 0] = d["cracked_f1_pct"]["mean"]
+        wpd_deltas[i, 1] = d["uncracked_f1_pct"]["mean"]
+
+    # D -> P -> W from surface_eval_dpw_summary.json confusion matrices
+    dpw_vals = np.zeros((4, 2))
+    dpw_deltas = np.zeros((4, 2))
+    for i, sc in enumerate(scopes):
+        cf1s, uf1s, dcf1s, duf1s = [], [], [], []
+        for row in DPW_SURF_JSON["per_seed"]:
+            if row["scope"] != sc:
+                continue
+            cm = row["confusion_matrix"]
+            tp_c, fn_c = cm[0][0], cm[0][1]
+            fp_c, tn_u = cm[1][0], cm[1][1]
+            c_f1 = 2.0 * tp_c / (2.0 * tp_c + fp_c + fn_c) * 100.0
+            u_f1 = 2.0 * tn_u / (2.0 * tn_u + fn_c + fp_c) * 100.0
+            cf1s.append(c_f1)
+            uf1s.append(u_f1)
+            b_cf1, b_uf1 = base_per_seed[(int(row["seed"]), sc)]
+            dcf1s.append(c_f1 - b_cf1)
+            duf1s.append(u_f1 - b_uf1)
+        dpw_vals[i, 0] = float(np.mean(cf1s))
+        dpw_vals[i, 1] = float(np.mean(uf1s))
+        dpw_deltas[i, 0] = float(np.mean(dcf1s))
+        dpw_deltas[i, 1] = float(np.mean(duf1s))
+
+    return dpw_vals, dpw_deltas, wpd_vals, wpd_deltas
+
+
+def build_surface_f1_matrices():
+    """Figure 5: Two side-by-side single-column Surface x Class F1 matrices (D->P->W and W->P->D)."""
+    dpw_vals, dpw_deltas, wpd_vals, wpd_deltas = _compute_surface_f1_matrices()
+
+    fig, axes = plt.subplots(1, 2, figsize=(3.55, 2.45))
+    fig.subplots_adjust(wspace=0.25, left=0.11, right=0.98, top=0.78, bottom=0.05)
+
+    norm = TwoSlopeNorm(vmin=-13.0, vcenter=0.0, vmax=2.0)
+    cmap = plt.get_cmap("RdBu")
+
+    panels = [
+        (axes[0], r"D $\rightarrow$ P $\rightarrow$ W", RUN_COLORS["14_order_deck_pavement_wall"], dpw_vals, dpw_deltas),
+        (axes[1], r"W $\rightarrow$ P $\rightarrow$ D", RUN_COLORS["06_order_wall_pavement_deck"], wpd_vals, wpd_deltas),
     ]
-    sx = np.arange(len(scopes))
-    w = 0.19
-    fig, ax = plt.subplots(figsize=(8.4, 3.4))
-    series = [
-        (
-            "W->P->D: Delta Cr. Recall",
-            [float(SURF_ROWS[("delta_06_minus_baseline", s)]["cracked_recall_pct_mean"]) for s, _ in scopes],
-            [float(SURF_ROWS[("delta_06_minus_baseline", s)]["cracked_recall_pct_std"]) for s, _ in scopes],
-            C_BAL2,
-        ),
-        (
-            "D->P->W: Delta Cr. Recall",
-            [float(DPW_SURF_JSON["aggregated"][s]["delta_cracked_recall_pct"]["mean"]) for s, _ in scopes],
-            [float(DPW_SURF_JSON["aggregated"][s]["delta_cracked_recall_pct"]["std"]) for s, _ in scopes],
-            C_BAL1,
-        ),
-        (
-            "W->P->D: Delta Cr. F1",
-            [float(SURF_ROWS[("delta_06_minus_baseline", s)]["cracked_f1_pct_mean"]) for s, _ in scopes],
-            [float(SURF_ROWS[("delta_06_minus_baseline", s)]["cracked_f1_pct_std"]) for s, _ in scopes],
-            C_CLS1,
-        ),
-        (
-            "D->P->W: Delta Cr. F1",
-            [float(DPW_SURF_JSON["aggregated"][s]["delta_cracked_f1_pct"]["mean"]) for s, _ in scopes],
-            [float(DPW_SURF_JSON["aggregated"][s]["delta_cracked_f1_pct"]["std"]) for s, _ in scopes],
-            C_CLS2,
-        ),
-    ]
-    for i, (lbl, means, stds, colr) in enumerate(series):
-        pos = sx + (i - 1.5) * w
-        ax.bar(pos, means, yerr=stds, width=w, capsize=3.0, color=colr, edgecolor="#1E293B", linewidth=0.5, label=lbl)
-        for px, m, s in zip(pos, means, stds):
-            va = "top" if m < 0 else "bottom"
-            offset = -(s + 0.7) if m < 0 else (s + 0.7)
-            lbl_txt = f"{m:+.1f}" if abs(m) >= 0.1 else f"{m:+.2f}"
-            ax.text(px, m + offset, lbl_txt, ha="center", va=va, fontsize=8.0, fontweight="bold")
-    ax.axhline(0, color="#1E293B", linewidth=0.9)
-    ax.set_xticks(sx)
-    ax.set_xticklabels([s[1] for s in scopes], fontsize=9.2, fontweight="bold")
-    ax.set_ylabel("Paired Delta vs. Random Full (pp)", fontsize=9.2)
-    ax.tick_params(axis="y", labelsize=8.6)
-    ax.set_ylim(-24.5, 9.5)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.legend(loc="lower right", ncol=2, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.0)
-    plt.tight_layout()
-    save_fig(fig, "surface_delta_comparison")
+    row_labels = ["W", "P", "D", "ALL"]
+    col_labels = ["C", "U"]
 
+    for idx, (ax, title, accent, vals, deltas) in enumerate(panels):
+        ax.set_xlim(0, 2)
+        ax.set_ylim(0, 4.12)
+        ax.invert_yaxis()
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
 
-def build_lrp_similarity():
-    lrp_exps = [
-        ("06_order_wall_pavement_deck", "Surface W->P->D", C_SURF),
-        ("11_balanced_random", "Bal. Random", C_BALR),
-        ("05_order_uncracked_first", "Class U->C", C_CLS1),
-        ("08_order_cracked_first", "Class C->U", C_CLS2),
-        ("09_balanced_cracked_first", "Bal. C->U", C_BAL1),
-        ("10_balanced_uncracked_first", "Bal. U->C", C_BAL2),
-    ]
-    lx = np.arange(len(lrp_exps))
-    fig, axes = plt.subplots(1, 3, figsize=(9.4, 3.2))
-    for ax, (key, title, ylim) in zip(
-        axes,
-        [
-            ("cosine_sim_vs_baseline", "Cosine Similarity vs. Random", (-0.15, 0.78)),
-            ("spearman_corr_vs_baseline", "Spearman Corr. vs. Random", (-0.08, 0.48)),
-            ("top10_pos_iou_vs_baseline", "Top-10% Positive IoU", (0.0, 0.45)),
-        ],
-    ):
-        means = [LRP_JSON["per_experiment_summary"][eid]["scopes"]["Overall"][key + "_mean"] for eid, _, _ in lrp_exps]
-        stds = [LRP_JSON["per_experiment_summary"][eid]["scopes"]["Overall"][key + "_std"] for eid, _, _ in lrp_exps]
-        ax.bar(lx, means, yerr=stds, capsize=3, color=[e[2] for e in lrp_exps], edgecolor="#1E293B", linewidth=0.5, width=0.64)
-        ax.axhline(0, color="#1E293B", linewidth=0.7)
-        for xi, m, s in zip(lx, means, stds):
-            y_txt = m + s + 0.02 * (ylim[1] - ylim[0]) if m >= 0 else m - s - 0.03 * (ylim[1] - ylim[0])
-            va = "bottom" if m >= 0 else "top"
-            ax.text(xi, y_txt, f"{m:.2f}", ha="center", va=va, fontsize=7.0, fontweight="bold")
-        ax.set_title(title, fontsize=8.8, fontweight="bold")
-        ax.set_xticks(lx)
-        ax.set_xticklabels([e[1] for e in lrp_exps], fontsize=7.6, rotation=32, ha="right")
-        ax.set_ylim(*ylim)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-    plt.tight_layout()
-    save_fig(fig, "lrp_similarity_comparison")
+        # Draw cells with gap before ALL row for double horizontal rule
+        row_tops = [0.0, 1.0, 2.0, 3.12]
+        for r in range(4):
+            y0 = row_tops[r]
+            for c in range(2):
+                d_val = deltas[r, c]
+                # Soft tint: blend cmap color with white so text stays crisp
+                rgba = cmap(norm(d_val))
+                bg = tuple(0.62 * 1.0 + 0.38 * ch for ch in rgba[:3])
+                rect = mpatches.Rectangle((c, y0), 1.0, 1.0, facecolor=bg, edgecolor="#94A3B8", linewidth=0.55)
+                ax.add_patch(rect)
+                ax.text(
+                    c + 0.5,
+                    y0 + 0.39,
+                    f"{vals[r, c]:.1f}%",
+                    ha="center",
+                    va="center",
+                    fontsize=7.7,
+                    fontweight="bold",
+                    color="#0F172A",
+                )
+                d_str = f"({d_val:+.1f})" if abs(d_val) >= 0.05 else "(0.0)"
+                d_col = "#991B1B" if d_val <= -2.0 else ("#475569" if abs(d_val) < 2.0 else "#166534")
+                ax.text(
+                    c + 0.5,
+                    y0 + 0.74,
+                    d_str,
+                    ha="center",
+                    va="center",
+                    fontsize=6.3,
+                    color=d_col,
+                    fontweight="bold" if d_val <= -2.0 else "normal",
+                )
+
+        # Double horizontal rule separating W/P/D from ALL
+        ax.plot([0, 2], [3.03, 3.03], color="#1E293B", linewidth=0.9)
+        ax.plot([0, 2], [3.09, 3.09], color="#1E293B", linewidth=0.9)
+        # Outer frame around W/P/D and ALL
+        ax.plot([0, 2], [0.0, 0.0], color="#1E293B", linewidth=1.0)
+        ax.plot([0, 2], [4.12, 4.12], color="#1E293B", linewidth=1.0)
+
+        # Column headers
+        for c, clbl in enumerate(col_labels):
+            ax.text(c + 0.5, -0.16, clbl, ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#1E293B")
+
+        # Row labels on left of each matrix
+        if idx == 0:
+            for r, rlbl in enumerate(row_labels):
+                ax.text(
+                    -0.12,
+                    row_tops[r] + 0.5,
+                    rlbl,
+                    ha="right",
+                    va="center",
+                    fontsize=7.6,
+                    fontweight="bold",
+                    color="#1E293B",
+                )
+        else:
+            for r, rlbl in enumerate(row_labels):
+                ax.text(
+                    -0.10,
+                    row_tops[r] + 0.5,
+                    rlbl,
+                    ha="right",
+                    va="center",
+                    fontsize=6.8,
+                    color="#64748B",
+                )
+
+        # Matrix title with run-color underline (generous gap above C / U)
+        ax.text(1.0, -0.82, title, ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=accent)
+        ax.plot([0.12, 1.88], [-0.68, -0.68], color=accent, linewidth=1.7, clip_on=False)
+
+    save_fig(fig, "surface_f1_matrices")
 
 
 def recolor_shift_panel(orig_img, shift_img):
@@ -345,6 +525,7 @@ def recolor_shift_panel(orig_img, shift_img):
 
 
 def build_wall_forgetting_average():
+    """Figure 6: 5-seed mean LRP attributions on forgotten wall cracks in canonical column order."""
     src_pdf = os.path.join(
         REPO_ROOT, "outputs", "figures", "comparative_lrp", "comparative_lrp_wall_forgetting_cases.pdf"
     )
@@ -359,9 +540,16 @@ def build_wall_forgetting_average():
     col_titles = [
         "Original Wall Patch\n(Crack Region Outlined)",
         "Random (Full)\n5-Seed Mean LRP",
-        "Surface (W->P->D)\n5-Seed Mean LRP",
         "Balanced Random\n5-Seed Mean LRP",
+        r"Surface W $\rightarrow$ P $\rightarrow$ D" + "\n5-Seed Mean LRP",
         "Attribution Shift\n(Surface minus Random)",
+    ]
+    col_title_colors = [
+        "#0F172A",
+        RUN_COLORS["03_baseline_random"],
+        RUN_COLORS["11_balanced_random"],
+        RUN_COLORS["06_order_wall_pavement_deck"],
+        "#0F172A",
     ]
 
     crack_boxes = [
@@ -374,23 +562,24 @@ def build_wall_forgetting_average():
         c_info = cases[case_idx]
         exps = c_info["experiments"]
         p_rand = exps["03_baseline_random"]["prob_cracked_mean"]
-        p_surf = exps["06_order_wall_pavement_deck"]["prob_cracked_mean"]
         p_bal = exps["11_balanced_random"]["prob_cracked_mean"]
+        p_surf = exps["06_order_wall_pavement_deck"]["prob_cracked_mean"]
         dp = p_surf - p_rand
 
+        # Canonical order: Random (Full), Balanced Random, Surface W->P->D, Shift
         display_imgs = [
             row_imgs[0],
             row_imgs[1],
-            row_imgs[2],
             row_imgs[4],
+            row_imgs[2],
             recolor_shift_panel(row_imgs[0], row_imgs[3]),
         ]
         sub_labels = [
             f"Wall Crack Sample {'AB'[r_idx]}",
             f"Mean P(C) = {p_rand:.2f} (5/5 TP)",
-            f"Mean P(C) = {p_surf:.2f} (5/5 FN)",
             f"Mean P(C) = {p_bal:.2f} (3/5 TP)",
-            f"Delta P(C) = {dp:+.2f}",
+            f"Mean P(C) = {p_surf:.2f} (5/5 FN)",
+            rf"$\Delta$ P(C) = {dp:+.2f}",
         ]
 
         for col in range(5):
@@ -412,18 +601,22 @@ def build_wall_forgetting_average():
                 sp.set_edgecolor("#CBD5E1")
                 sp.set_linewidth(0.6)
             if r_idx == 0:
-                ax.set_title(col_titles[col], fontsize=8.4, fontweight="bold", pad=6)
+                ax.set_title(col_titles[col], fontsize=8.4, fontweight="bold", pad=6, color=col_title_colors[col])
             ax.set_xlabel(sub_labels[col], fontsize=7.6, labelpad=3)
             if col == 0:
                 ax.set_ylabel(f"Wall Case {r_idx + 1}", fontsize=8.2, fontweight="bold", labelpad=5)
 
     cax_lrp = fig.add_subplot(gs[2, 1:4])
+    pos1 = cax_lrp.get_position()
+    cax_lrp.set_position([pos1.x0, pos1.y0, pos1.width - 0.035, pos1.height])
     sm_lrp = ScalarMappable(norm=Normalize(vmin=-1.0, vmax=1.0), cmap="coolwarm")
     cb1 = fig.colorbar(sm_lrp, cax=cax_lrp, orientation="horizontal", ticks=[-1.0, -0.5, 0.0, 0.5, 1.0])
     cb1.set_label("5-Seed Mean LRP Relevance (Blue = Against Crack, Red = For Crack)", fontsize=7.6)
     cb1.ax.tick_params(labelsize=7.0)
 
     cax_shift = fig.add_subplot(gs[2, 4:5])
+    pos2 = cax_shift.get_position()
+    cax_shift.set_position([pos2.x0 + 0.012, pos2.y0, pos2.width - 0.012, pos2.height])
     sm_shift = ScalarMappable(norm=Normalize(vmin=-0.45, vmax=0.45), cmap="PRGn")
     cb2 = fig.colorbar(sm_shift, cax=cax_shift, orientation="horizontal", ticks=[-0.4, 0.0, 0.4])
     cb2.set_label("Purple = Lost, Green = Gained", fontsize=6.9)
@@ -438,93 +631,11 @@ def build_wall_forgetting_average():
     save_fig(fig, "lrp_wall_forgetting_cases")
 
 
-def build_sdnet_sample_strip():
-    sample_dir = os.path.join(REPO_ROOT, "outputs", "figures", "samples")
-    grid = [
-        [
-            ("walls_cracked_outlined.pdf", "Walls - Cracked"),
-            ("pavements_cracked_outlined.pdf", "Pavements - Cracked"),
-            ("bridge_decks_cracked_outlined.pdf", "Bridge Decks - Cracked"),
-        ],
-        [
-            ("walls_uncracked.pdf", "Walls - Uncracked"),
-            ("pavements_uncracked.pdf", "Pavements - Uncracked"),
-            ("bridge_decks_uncracked.pdf", "Bridge Decks - Uncracked"),
-        ],
-    ]
-    fig, axes = plt.subplots(2, 3, figsize=(7.2, 3.6))
-    for r_idx, row in enumerate(grid):
-        for c_idx, (fname, title) in enumerate(row):
-            reader = pypdf.PdfReader(os.path.join(sample_dir, fname))
-            img = reader.pages[0].images[0].image
-            ax = axes[r_idx, c_idx]
-            ax.imshow(img)
-            ax.set_title(title, fontsize=8.2, fontweight="bold", pad=4)
-            ax.set_xticks([])
-            ax.set_yticks([])
-            for sp in ax.spines.values():
-                sp.set_edgecolor("#CBD5E1")
-                sp.set_linewidth(0.7)
-    plt.tight_layout(h_pad=0.6, w_pad=0.5)
-    save_fig(fig, "sdnet2018_samples_strip")
-
-
-def build_training_trajectories():
-    regimes = [
-        ("multiseed", "baseline_adam_seed", "Random (Full)", C_RAND, "-"),
-        ("order_wall_pavement_deck", "order_wall_pavement_deck_adam_seed", "Surface (W->P->D)", C_SURF, "--"),
-        ("order_deck_pavement_wall", "order_deck_pavement_wall_adam_seed", "Surface (D->P->W)", "#117733", "-."),
-        ("order_uncracked_first", "order_uncracked_first_adam_seed", "Class (U->C)", C_CLS1, ":"),
-        ("balanced_order_cracked_first", "balanced_order_cracked_first_adam_seed", "Bal. C->U (decay)", C_BAL1, (0, (3, 1, 1, 1))),
-        ("balanced_order_cracked_first_no_decay", "balanced_order_cracked_first_no_decay_adam_seed", "Bal. C->U (const. lr)", "#882255", (0, (5, 1))),
-    ]
-    seeds = [42, 0, 314, 3407, 180698]
-    fig, axes = plt.subplots(1, 2, figsize=(8.8, 3.0))
-    for folder, prefix, label, color, ls in regimes:
-        losses, lrs = [], []
-        for s in seeds:
-            path = os.path.join(REPO_ROOT, "outputs", "metrics", folder, f"{prefix}{s}_history.csv")
-            with open(path, encoding="utf-8") as fh:
-                rows = list(csv.DictReader(fh))
-            losses.append([float(r["val_log_loss"]) for r in rows])
-            lrs.append([float(r["lr"]) for r in rows])
-        loss_arr = np.array(losses)
-        lr_arr = np.array(lrs)
-        ep = np.arange(1, loss_arr.shape[1] + 1)
-        m_loss, s_loss = loss_arr.mean(axis=0), loss_arr.std(axis=0, ddof=1)
-        axes[0].plot(ep, m_loss, label=label, color=color, linestyle=ls, linewidth=1.6)
-        axes[0].fill_between(ep, m_loss - s_loss, m_loss + s_loss, color=color, alpha=0.14)
-        axes[1].plot(ep, lr_arr.mean(axis=0), label=label, color=color, linestyle=ls, linewidth=1.6)
-
-    axes[0].set_xlabel("Epoch", fontsize=8.4)
-    axes[0].set_ylabel("Validation Log-Loss", fontsize=8.4)
-    axes[0].set_title("Validation Log-Loss (5-Seed Mean +/- Std)", fontsize=8.8, fontweight="bold")
-    axes[0].set_xlim(1, 50)
-    axes[0].set_ylim(0.12, 0.72)
-    axes[0].grid(True, linestyle="--", alpha=0.25)
-    axes[0].spines["top"].set_visible(False)
-    axes[0].spines["right"].set_visible(False)
-
-    axes[1].set_xlabel("Epoch", fontsize=8.4)
-    axes[1].set_ylabel("Learning Rate (log scale)", fontsize=8.4)
-    axes[1].set_title("Learning-Rate Schedule Decay", fontsize=8.8, fontweight="bold")
-    axes[1].set_yscale("log")
-    axes[1].set_xlim(1, 50)
-    axes[1].grid(True, linestyle="--", alpha=0.25)
-    axes[1].spines["top"].set_visible(False)
-    axes[1].spines["right"].set_visible(False)
-    axes[1].legend(loc="lower left", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.4)
-
-    plt.tight_layout()
-    save_fig(fig, "training_trajectories")
-
-
 if __name__ == "__main__":
     build_sdnet_sample_strip()
     build_order_overview()
     build_metric_comparison()
     build_training_trajectories()
-    build_surface_delta()
+    build_surface_f1_matrices()
     build_wall_forgetting_average()
-    print("GENERATED ALL 6 NON-REDUNDANT FIGURES IN:", OUT_DIR)
-
+    print("GENERATED ALL 6 FIGURES IN:", OUT_DIR)

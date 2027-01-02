@@ -34,7 +34,7 @@ All models are evaluated on the identical frozen `5,610`-image test split (`849`
 | Balanced `U -> C` (`balanced_u_to_c`) | 50/50 (`8,868`) | `63.13 ± 33.07` | `5.26 ± 11.76` | `0.465 ± 0.052` | `0.647 ± 0.076` |
 | Balanced `C -> U` No Decay (`balanced_c_to_u_no_decay`) | 50/50 (`8,868`) | `77.92 ± 0.00` | `0.00 ± 0.00` | `0.501 ± 0.020` | `0.427 ± 0.003` |
 
-![Bidirectional surface-stratified performance deltas](docs/assets/surface_delta_comparison.png)
+![Surface x Class 5-seed mean F1 matrices for D -> P -> W and W -> P -> D](docs/assets/surface_f1_matrices.png)
 
 ![Five-seed mean LRP attributions on representative forgotten Wall cracks](docs/assets/lrp_wall_forgetting_cases.png)
 
